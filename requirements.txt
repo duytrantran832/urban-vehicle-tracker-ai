@@ -1,0 +1,11 @@
+# Training / inference (YOLOv8)
+ultralytics>=8.0.0
+
+# Đọc config.yaml trong notebook
+PyYAML>=6.0
+
+# notebook/Extract_Frames_From_Video.ipynb (cv2)
+opencv-python>=4.8.0
+
+# Tải file từ Google Drive trong notebook extract
+gdown>=5.0.0

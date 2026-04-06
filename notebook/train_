@@ -1,0 +1,248 @@
+{
+ "nbformat": 4,
+ "nbformat_minor": 0,
+ "metadata": {
+  "colab": {
+   "provenance": [],
+   "gpuType": "T4",
+   "mount_file_id": "1RNnf99SW7PGGtqioMI1CgRd9Qzx6Zv4F",
+   "authorship_tag": "ABX9TyMK2sJWdXM1aaqFBh2+S6eM"
+  },
+  "kernelspec": {
+   "name": "python3",
+   "display_name": "Python 3"
+  },
+  "language_info": {
+   "name": "python"
+  },
+  "accelerator": "GPU"
+ },
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "source": [
+    "## Split data"
+   ],
+   "metadata": {
+    "id": "K1a_X346-nLl"
+   },
+   "outputs": [],
+   "execution_count": null
+  },
+  {
+   "cell_type": "code",
+   "source": [
+    "!pip install ultralytics"
+   ],
+   "metadata": {
+    "colab": {
+     "base_uri": "https://localhost:8080/"
+    },
+    "id": "5SAhYwO2LXwl",
+    "executionInfo": {
+     "status": "ok",
+     "timestamp": 1770888477018,
+     "user_tz": -420,
+     "elapsed": 6464,
+     "user": {
+      "displayName": "Tân Trần",
+      "userId": "01893587622600416577"
+     }
+    },
+    "outputId": "3fbbe88a-1b46-4ce9-a9f2-5f09c5732178"
+   },
+   "execution_count": null,
+   "outputs": []
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {
+    "colab": {
+     "base_uri": "https://localhost:8080/"
+    },
+    "id": "6OGUS6oh-mRH",
+    "executionInfo": {
+     "status": "ok",
+     "timestamp": 1770886139751,
+     "user_tz": -420,
+     "elapsed": 496803,
+     "user": {
+      "displayName": "Tân Trần",
+      "userId": "01893587622600416577"
+     }
+    },
+    "outputId": "a8246816-5f29-44ca-9345-80976deeddf5"
+   },
+   "outputs": [],
+   "source": [
+    "import os\n",
+    "import shutil\n",
+    "import random\n",
+    "import glob\n",
+    "\n",
+    "# --- CẤU HÌNH ĐƯỜNG DẪN (config.yaml tại thư mục repo) ---\n",
+    "from pathlib import Path\n",
+    "import yaml\n",
+    "\n",
+    "def _project_root() -> Path:\n",
+    "    cwd = Path.cwd()\n",
+    "    if (cwd / \"config.yaml\").exists():\n",
+    "        return cwd\n",
+    "    if (cwd.parent / \"config.yaml\").exists():\n",
+    "        return cwd.parent\n",
+    "    return cwd\n",
+    "\n",
+    "PRJ = _project_root()\n",
+    "with open(PRJ / \"config.yaml\", encoding=\"utf-8\") as f:\n",
+    "    _cfg = yaml.safe_load(f)\n",
+    "_base = (_cfg.get(\"base_dir\") or \"\").strip()\n",
+    "BASE = Path(_base).expanduser() if _base else PRJ\n",
+    "P = _cfg[\"paths\"]\n",
+    "\n",
+    "ROOT_DIR = str(BASE / P[\"raw_dataset\"])\n",
+    "DEST_DIR = str(BASE / P[\"split_dataset\"])\n",
+    "# ------------------------------------------\n",
+    "\n",
+    "def split_data():\n",
+    "    # Đường dẫn nguồn\n",
+    "    src_images_dir = os.path.join(ROOT_DIR, \"images\")\n",
+    "    src_labels_dir = os.path.join(ROOT_DIR, \"labels\")\n",
+    "\n",
+    "    # Kiểm tra xem folder nguồn có tồn tại không\n",
+    "    if not os.path.exists(src_images_dir) or not os.path.exists(src_labels_dir):\n",
+    "        print(f\"Error: Folder not found: {ROOT_DIR}\")\n",
+    "        print(\"Required folder structure:\")\n",
+    "        print(f\"  {ROOT_DIR}\\\\images\")\n",
+    "        print(f\"  {ROOT_DIR}\\\\labels\")\n",
+    "        return\n",
+    "\n",
+    "    # Tạo cấu trúc thư mục đích chuẩn YOLO\n",
+    "    for split in ['train', 'val']:\n",
+    "        os.makedirs(os.path.join(DEST_DIR, split, 'images'), exist_ok=True)\n",
+    "        os.makedirs(os.path.join(DEST_DIR, split, 'labels'), exist_ok=True)\n",
+    "\n",
+    "    # Lấy danh sách ảnh\n",
+    "    print(\"Scanning Images...\")\n",
+    "    extensions = [\"*.jpg\", \"*.jpeg\", \"*.png\", \"*.JPG\", \"*.PNG\"]\n",
+    "    image_paths = []\n",
+    "    for ext in extensions:\n",
+    "        image_paths.extend(glob.glob(os.path.join(src_images_dir, ext)))\n",
+    "\n",
+    "    # Khử trùng lặp và trộn ngẫu nhiên\n",
+    "    image_paths = list(set(image_paths))\n",
+    "    random.shuffle(image_paths)\n",
+    "\n",
+    "    total_imgs = len(image_paths)\n",
+    "    print(f\"--> Found total: {total_imgs} images.\")\n",
+    "\n",
+    "    # Tính toán số lượng\n",
+    "    train_count = int(total_imgs * 0.8)\n",
+    "\n",
+    "    train_set = image_paths[:train_count]\n",
+    "    val_set = image_paths[train_count:]\n",
+    "\n",
+    "    print(f\"--> Chia ra: Train ({len(train_set)} ảnh) - Val ({len(val_set)} ảnh)\")\n",
+    "\n",
+    "    # Hàm copy file\n",
+    "    def process_files(file_list, split_type):\n",
+    "        count = 0\n",
+    "        for img_path in file_list:\n",
+    "            filename = os.path.basename(img_path)\n",
+    "            name_only = os.path.splitext(filename)[0]\n",
+    "\n",
+    "            # 1. Copy Ảnh\n",
+    "            dest_img_path = os.path.join(DEST_DIR, split_type, 'images', filename)\n",
+    "            shutil.copy(img_path, dest_img_path)\n",
+    "\n",
+    "            # 2. Copy Nhãn (Nếu có)\n",
+    "            # Tìm file .txt tương ứng trong folder labels nguồn\n",
+    "            src_txt_path = os.path.join(src_labels_dir, name_only + \".txt\")\n",
+    "            if os.path.exists(src_txt_path):\n",
+    "                dest_txt_path = os.path.join(DEST_DIR, split_type, 'labels', name_only + \".txt\")\n",
+    "                shutil.copy(src_txt_path, dest_txt_path)\n",
+    "\n",
+    "            count += 1\n",
+    "            if count % 500 == 0:\n",
+    "                print(f\"   Copied {count} to file {split_type}...\")\n",
+    "\n",
+    "    print(\"Creating train set...\")\n",
+    "    process_files(train_set, 'train')\n",
+    "\n",
+    "    print(\"Creating val set...\")\n",
+    "    process_files(val_set, 'val')\n",
+    "\n",
+    "    print(\"-\" * 30)\n",
+    "    print(f\"Done! Data is ready at: {DEST_DIR}\")\n",
+    "\n",
+    "if __name__ == \"__main__\":\n",
+    "    split_data()\n",
+    "\n",
+    "# Không chạy code này nữa, sợ bị lỗi file\n"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "source": [
+    "## Train data"
+   ],
+   "metadata": {
+    "id": "ShIKT35ZIn4P"
+   },
+   "outputs": [],
+   "execution_count": null
+  },
+  {
+   "cell_type": "code",
+   "source": [
+    "from pathlib import Path\n",
+    "import yaml\n",
+    "from ultralytics import YOLO\n",
+    "\n",
+    "def _project_root() -> Path:\n",
+    "    cwd = Path.cwd()\n",
+    "    if (cwd / \"config.yaml\").exists():\n",
+    "        return cwd\n",
+    "    if (cwd.parent / \"config.yaml\").exists():\n",
+    "        return cwd.parent\n",
+    "    return cwd\n",
+    "\n",
+    "PRJ = _project_root()\n",
+    "with open(PRJ / \"config.yaml\", encoding=\"utf-8\") as f:\n",
+    "    _cfg = yaml.safe_load(f)\n",
+    "_base = (_cfg.get(\"base_dir\") or \"\").strip()\n",
+    "BASE = Path(_base).expanduser() if _base else PRJ\n",
+    "P = _cfg[\"paths\"]\n",
+    "\n",
+    "model = YOLO(\"yolov8n.pt\")\n",
+    "results = model.train(\n",
+    "    data=str(BASE / P[\"data_yaml\"]),\n",
+    "    epochs=10,\n",
+    "    imgsz=640,\n",
+    "    batch=16,\n",
+    "    project=str(BASE / P[\"model_project\"]),\n",
+    "    name=P[\"train_experiment_name\"],\n",
+    ")\n"
+   ],
+   "metadata": {
+    "colab": {
+     "base_uri": "https://localhost:8080/"
+    },
+    "id": "VOngqj4eIPjM",
+    "executionInfo": {
+     "status": "ok",
+     "timestamp": 1770889634204,
+     "user_tz": -420,
+     "elapsed": 912934,
+     "user": {
+      "displayName": "Tân Trần",
+      "userId": "01893587622600416577"
+     }
+    },
+    "outputId": "f12eaefc-8572-4ba8-bd13-763b7fdab090"
+   },
+   "execution_count": null,
+   "outputs": []
+  }
+ ]
+}

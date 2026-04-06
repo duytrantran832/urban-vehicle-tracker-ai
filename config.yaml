@@ -1,0 +1,15 @@
+# Thư mục gốc dữ liệu (YOLO, video). Để trống = thư mục chứa file config.yaml (repo / workspace).
+# Trên Google Colab sau khi mount Drive, ví dụ:
+# base_dir: /content/drive/MyDrive/CPV_proj_1
+base_dir: ""
+
+paths:
+  raw_dataset: raw_dataset
+  split_dataset: split_dataset
+  data_yaml: split_dataset/data.yaml
+  model_project: .
+  train_experiment_name: Result_train_1
+  weights: Result_train_12/weights/best.pt
+  predict_video: videoTrafic.mp4
+
+predict_conf: 0.5
